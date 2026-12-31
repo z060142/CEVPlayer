@@ -2,8 +2,13 @@
 
 ## Unreleased
 
-Documentation only, no code change.
-
+* The current Community Edition moved its entity components from Schematyc to CryVS. The build now detects the entity
+  system (`IEntity::GetCryVSObject`):
+  * Schematyc based (official 5.7.1): unchanged, the Schematyc **Video Player** component is built.
+  * CryVS based: the Schematyc component is not built; the CryVS functions and the `VideoPlayer` component are built
+    against the new component model (a regular entity component). Names and GUIDs are unchanged. Compiles and links
+    there; not run yet.
+  * The CryVS of Community Edition 1.0 is no longer supported (the plug-in builds there without the CryVS part).
 * README notes that Sandbox registers a video's sound automatically for the SDL_mixer audio implementation only.
 
 ## 2.0.0 - 2026-11-27

@@ -55,7 +55,9 @@ namespace CEVPlayer
 		virtual IVideoPlayer* FindPlayerBySurface(const char* surfaceId) const override;
 		// ~IVideoPlugin
 	protected:
+#if CEV_HAVE_SCHEMATYC
 		void        RegisterComponents(Schematyc::IEnvRegistrar& registrar);
+#endif
 		void        ShutdownBridge();
 	private:
 		std::unique_ptr<CPlayerManager> m_pManager;

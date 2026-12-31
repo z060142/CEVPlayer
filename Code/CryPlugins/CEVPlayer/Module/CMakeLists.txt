@@ -70,16 +70,28 @@ add_sources("NoUberFile"
 		"Bindings/ApiPlayers.h"
 		"Bindings/CryVSEnv.h"
 )
-# CryVS (the community tree's Schematyc2 fork): only built when the tree ships its public headers. The vanilla engine
-# has none of them, so CryVSEnv.cpp is not compiled and no CryVS header is ever included there (CEV_HAVE_CRYVS stays
-# undefined, Plugin.cpp only includes the header-free Bindings/CryVSEnv.h under #if CEV_HAVE_CRYVS).
+# The entity system of the current Community Edition is CryVS based (IEntity::GetCryVSObject); vanilla 5.7.1 is Schematyc based.
+set(CEV_ENTITY_CRYVS OFF)
+file(STRINGS "${CRYENGINE_DIR}/Code/CryEngine/CryCommon/CryEntitySystem/IEntity.h" CEV_ENTITY_CRYVS_HITS REGEX "GetCryVSObject")
+if(CEV_ENTITY_CRYVS_HITS)
+	set(CEV_ENTITY_CRYVS ON)
+endif()
+# CryVS (the Community Edition's visual scripting, CryVS components are plain entity components): only built when the
+# tree ships its public headers and its entity system is CryVS based. The vanilla engine has none of them, so
+# CryVSEnv.cpp is not compiled and no CryVS header is ever included there (CEV_HAVE_CRYVS stays undefined, Plugin.cpp
+# only includes the header-free Bindings/CryVSEnv.h under #if CEV_HAVE_CRYVS).
 set(CEV_HAVE_CRYVS OFF)
+set(CEV_CRYVS_UNSUPPORTED OFF)
 if(EXISTS "${CRYENGINE_DIR}/Code/CryEngine/CryCommon/CryVS")
-	set(CEV_HAVE_CRYVS ON)
-	add_sources("NoUberFile"
-	    SOURCE_GROUP "Bindings"
-			"Bindings/CryVSEnv.cpp"
-	)
+	if(CEV_ENTITY_CRYVS)
+		set(CEV_HAVE_CRYVS ON)
+		add_sources("NoUberFile"
+		    SOURCE_GROUP "Bindings"
+				"Bindings/CryVSEnv.cpp"
+		)
+	else()
+		set(CEV_CRYVS_UNSUPPORTED ON)
+	endif()
 endif()
 # L5: the XUI2D fullscreen backend. Only built when the engine's IXUIRenderer.h (XTFrame's CE_XTUI patches) has the planar
 # shading (EShading::TexturePlanar, patch 18); an engine without it builds the XUI2DL backend alone. The renderer is
@@ -97,29 +109,45 @@ if(EXISTS "${CEV_IXUIRENDERER_H}")
 		)
 	endif()
 endif()
-add_sources("NoUberFile"
-    SOURCE_GROUP "Components"
-		"Components/VideoPlayerComponent.cpp"
-		"Components/VideoPlayerComponent.h"
-		"Components/ILightComponent.h"
-)
+# Schematyc component (Video Player): only on a Schematyc based entity system (vanilla 5.7.1). The current Community
+# Edition has no Schematyc entity system; its components come from the CryVS bindings above.
+if(NOT CEV_ENTITY_CRYVS)
+	add_sources("NoUberFile"
+	    SOURCE_GROUP "Components"
+			"Components/VideoPlayerComponent.cpp"
+			"Components/VideoPlayerComponent.h"
+			"Components/ILightComponent.h"
+	)
+endif()
 end_sources()
 
 CryEngineModule(CEVPlayer FORCE_SHARED_WIN PCH "StdAfx.cpp" SOLUTION_FOLDER "Project/Plugins")
 
+set(CEV_SCHEMATYC_INCLUDE_DIR "")
+if(NOT CEV_ENTITY_CRYVS)
+	set(CEV_SCHEMATYC_INCLUDE_DIR "${CRYENGINE_DIR}/Code/CryEngine/CrySchematyc/Core/Interface")
+endif()
 target_include_directories(${THIS_PROJECT} 
 	PRIVATE 
 		"${CRYENGINE_DIR}/Code/CryEngine/CryCommon"
 		"${CRYENGINE_DIR}/Code/CryEngine/CryAction"
-		"${CRYENGINE_DIR}/Code/CryEngine/CrySchematyc/Core/Interface"
+		${CEV_SCHEMATYC_INCLUDE_DIR}
 	PUBLIC
 		../Interface
 )
 
 add_definitions("/wd4996 /wd4800")
+if(NOT CEV_ENTITY_CRYVS)
+	message(STATUS "CEVPlayer: Schematyc based entity system, building the Schematyc component (CEV_HAVE_SCHEMATYC=1)")
+	target_compile_definitions(${THIS_PROJECT} PRIVATE CEV_HAVE_SCHEMATYC=1)
+else()
+	message(STATUS "CEVPlayer: CryVS based entity system, building without the Schematyc component")
+endif()
 if(CEV_HAVE_CRYVS)
 	message(STATUS "CEVPlayer: CryVS headers found, building the CryVS bindings (CEV_HAVE_CRYVS=1)")
 	target_compile_definitions(${THIS_PROJECT} PRIVATE CEV_HAVE_CRYVS=1)
+elseif(CEV_CRYVS_UNSUPPORTED)
+	message(STATUS "CEVPlayer: this CryVS version is not supported (entity system is not CryVS based), building without the CryVS bindings")
 else()
 	message(STATUS "CEVPlayer: no CryVS headers, building without the CryVS bindings")
 endif()
