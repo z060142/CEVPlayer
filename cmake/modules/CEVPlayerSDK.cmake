@@ -28,7 +28,8 @@ function(cev_add_imported_static TARGET_NAME SDK_NAME LIB_KEYWORD LIB_SPEC)
 	set(SDK_LIB_ROOT "${SDK_ROOT}/lib/win64")
 	if(NOT EXISTS "${SDK_ROOT}/include")
 		message(FATAL_ERROR "CEVPlayer: SDK '${SDK_NAME}' not found at ${SDK_ROOT} (expected include/ and lib/win64/). "
-			"Run tools/sync_sources.sh <engine-root> from the CEVPlayer repository, or pass -DSDK_DIR=... .")
+			"Download the cevplayer-sdks zip from https://github.com/z060142/CEVPlayer/releases and extract it into ${SDK_DIR}, "
+			"or run tools/sync_sources.sh <engine-root> from the CEVPlayer repository, or pass -DSDK_DIR=... .")
 	endif()
 
 	string(REPLACE "|" ";" LIB_ALTERNATIVES "${LIB_SPEC}")
