@@ -151,6 +151,9 @@ usual nodes, functions and methods of the surface.
 
 ### Schematyc component
 
+Built on engines whose entity system is Schematyc based (the official 5.7.1). The current Community Edition moved its
+entity components to CryVS: there this component is not built, use the CryVS `VideoPlayer` component instead.
+
 Component **Video Player** (category *Video*). Properties: Video, Output (Surface / Screen / Material), SurfaceID,
 Material, Slot, Screen Fit, Audio Track (empty = automatic), Loop, Autoplay, Skippable, Decode, PauseDecodeWhenHidden.
 Video has a file picker (.webm / .cevvideo) and Material the engine's material picker (the CryVS `VideoPlayer`
@@ -161,7 +164,10 @@ time), Looped, Ended, Skipped, Error (code, message).
 
 ### CryVS (community engine only)
 
-Compiled only when CMake finds the CryVS headers (the community fork); on the official 5.7.1 tree nothing of it exists.
+Compiled only when CMake finds the CryVS headers and a CryVS based entity system (`IEntity::GetCryVSObject`, the current
+Community Edition); on the official 5.7.1 tree nothing of it exists. The CryVS of Community Edition 1.0 is no longer
+supported: the plug-in builds there with the Schematyc component and without the CryVS part. Status: this part compiles
+and links against the current Community Edition; it has not been run there yet.
 Global functions in three namespaces (library path `Function::CEVPlayer::...`):
 
 * `CEVPlayer`: `PlayOnScreen`, `PlayOnMaterial` (return a handle), `Stop`;
@@ -173,7 +179,9 @@ Enums (Fit, Output, Decode) are registered as CryVS types, and so are `VideoFile
 .cevvideo) and the engine's `MaterialFileName` (material picker), the types of the `Video` and `Material` inputs and of
 the member functions' `Load` Path / `SetOutput` Name. Players made by these functions belong to the script and are
 destroyed when the level unloads or game mode ends. A component `VideoPlayer` with one member function per API table
-entry (41) and one signal per event is registered as well. Registration happens at `ESYSTEM_EVENT_GAME_POST_INIT` and
+entry (41) and one signal per event is registered as well; it is a regular entity component (its properties are saved
+with the entity), starts when gameplay starts and stops when the editor leaves game mode. An entity spawned after
+gameplay has started does not start its video by itself: call `Play`. Registration happens at `ESYSTEM_EVENT_GAME_POST_INIT` and
 again on every environment refresh.
 
 ## The `.cevvideo` descriptor
@@ -543,7 +551,10 @@ The in-engine tests expect the clips under `Videos/` of the test project's asset
   on the main thread; paths longer than 260 characters are not supported.
 * **Community fork**: only the CEVPlayer targets are built and tested there. Fork issues not caused by the plug-in: every
   quit crashes in `C3DEngine::UnloadLevel`, `sys_SchematycPlugin=1` crashes, `IFramework::RefreshEnv()` asserts, Sandbox
-  needs `sys_asserts=0`.
+  needs `sys_asserts=0` (observed on Community Edition 1.0).
+* **Current Community Edition** (CryVS based entity system): verified by compiling and linking the `CEVPlayer` target
+  only. Not run there: `cev_cryvstest`, the `VideoPlayer` component in a level, the Sandbox plug-in. Levels saved with
+  the Schematyc **Video Player** component do not get that component back on this engine.
 * **Verified by a person**: playback and control through the FlowGraph nodes and the C++ interface.
   **Not yet**: the Schematyc component in a level, a CryVS script authored in the CryVS designer and run in game
   mode, preview audio and smoothness, the Info column and dialogs by mouse, hardware decode on other hardware.
