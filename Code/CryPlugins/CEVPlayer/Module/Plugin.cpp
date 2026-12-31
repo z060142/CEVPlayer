@@ -7,7 +7,9 @@
 #include "Plugin.h"
 #include "Console.h"
 
+#if CEV_HAVE_SCHEMATYC
 #include "Components/VideoPlayerComponent.h"
+#endif
 #include "Bindings/ApiTable.h"
 #include "Bindings/ApiTest.h"
 #include "Bindings/FlowTest.h"
@@ -17,10 +19,12 @@
 #include "Bindings/CryVSEnv.h"
 #endif
 
+#if CEV_HAVE_SCHEMATYC
 #include <CrySchematyc/Env/IEnvRegistry.h>
 #include <CrySchematyc/Env/EnvPackage.h>
 #include <CrySchematyc/Utils/SharedString.h>
 #include <CrySchematyc/CoreAPI.h>
+#endif
 #include <CryGame/IGameFramework.h>
 
 #include <CryCore/Platform/platform_impl.inl>
@@ -39,6 +43,7 @@ namespace CEVPlayer
 		}
 	}
 
+#if CEV_HAVE_SCHEMATYC
 	void CVideoPlugin::RegisterComponents(Schematyc::IEnvRegistrar& registrar)
 	{
 		Schematyc::CEnvRegistrationScope scope = registrar.Scope(IEntity::GetEntityScopeGUID());
@@ -55,6 +60,7 @@ namespace CEVPlayer
 			}
 		}
 	}
+#endif
 
 	CVideoPlugin::~CVideoPlugin()
 	{
@@ -65,11 +71,13 @@ namespace CEVPlayer
 			gEnv->pSystem->GetISystemEventDispatcher()->RemoveListener(this);
 		}
 
+#if CEV_HAVE_SCHEMATYC
 #ifndef CRY_IS_MONOLITHIC_BUILD
 		if (gEnv != nullptr && gEnv->pSchematyc != nullptr && !gEnv->IsDedicated())
 		{
 			gEnv->pSchematyc->GetEnvRegistry().DeregisterPackage(CVideoPlugin::GetCID());
 		}
+#endif
 #endif
 
 		UnregisterConsole();
@@ -203,6 +211,7 @@ namespace CEVPlayer
 #endif
 			break;
 		}
+#if CEV_HAVE_SCHEMATYC
 		case ESYSTEM_EVENT_REGISTER_SCHEMATYC_ENV:
 		{
 			if (gEnv->pSchematyc != nullptr)
@@ -219,6 +228,7 @@ namespace CEVPlayer
 			}
 			break;
 		}
+#endif
 		case ESYSTEM_EVENT_LEVEL_UNLOAD:
 			if (m_pApi)
 				m_pApi->DestroyScriptOwned(); // players of flow graph nodes / scripts: their graphs are gone, nothing may stay on screen

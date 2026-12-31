@@ -1,4 +1,5 @@
-// CryVS bindings (M6c). Compiled only when CMake found the CryVS headers (CEV_HAVE_CRYVS=1, community tree).
+// CryVS bindings (M6c, M11). Compiled only when CMake found the CryVS headers and a CryVS based entity system
+// (CEV_HAVE_CRYVS=1, the Community Edition).
 //
 // What is registered:
 // - Three drawers = three namespaces of global functions (catalogue path Function::<Namespace>::<Name>): Video,
@@ -9,14 +10,20 @@
 // - The component CEVPlayer::VideoPlayer keeps one member function per table entry (GUID = entry GUID) and one signal
 //   per table event. With the property WatchSurfaceID set it owns no player and only follows that surface: signals
 //   Ready, NewFrame, Resized, Closed (the FlowGraph node CEVPlayer:UI:SurfaceEvents).
-// - Enumeration types Output, Screen Fit and Decode.
+// - Enumeration types Output, Screen Fit and Decode, and the video file type of the Video inputs. Material inputs use
+//   the engine's own MaterialFileName type, which CryVS registers itself.
 //
-// Registration timing: plug-ins are loaded before CSystem::InitSchematyc (gEnv->pCryVS is null in Initialize), the
-// first plug-in event after it is ESYSTEM_EVENT_GAME_POST_INIT. Nothing loads CryVS script files before that in this
-// fork (no runtime CScriptRegistry::Load call; the editor plug-in's RefreshFiles(EditorFixUp) runs when Sandbox loads
-// its plug-ins, after GAME_POST_INIT - see M6c report), so GAME_POST_INIT stays the registration point. Every
-// CFramework::RefreshEnv() clears the registry and sends envRefresh: we register again from there. Each element is
-// registered only when the registry does not have its GUID yet.
+// Component model: a CryVS component is a plain IEntityComponent. CryVS creates it from the factory, calls PreInit, adds
+// it to the entity, hands it its properties (SetCryVSProperties) and then calls Initialize; its signals go through the
+// CryVS object of the host entity (IEntity::GetCryVSObject). The properties are also saved with the entity through
+// Serialize. The component starts at EEntityEvent::GameplayStarted (the level start in the launcher, entering game
+// mode in the editor) and stops when the editor leaves game mode (EEntityEvent::Reset with nParam[0] == 0) or the
+// component is shut down.
+//
+// Registration timing: plug-ins are loaded before CryVS is initialised (CryVS starts after the entity system, so
+// gEnv->pCryVS is null in Initialize); the first plug-in event after that is ESYSTEM_EVENT_GAME_POST_INIT, which stays
+// the registration point. Every CFramework::RefreshEnv() clears the registry and sends envRefresh: we register again
+// from there. Each element is registered only when the registry does not have its GUID yet.
 //
 // Unregistration: IEnvRegistry has no removal API (only BlacklistElement, which hides a GUID for good). The elements
 // stay in the registry until CryVS is unloaded; CSystem::ShutDown unloads CryVS (UnloadSchematycModule) before it
@@ -43,6 +50,7 @@
 #include <CrySerialization/Decorators/ResourceFilePath.h>
 #include <CrySerialization/Decorators/Resources.h>
 #include <Cry3DEngine/IMaterial.h>
+#include <CryEntitySystem/IEntityComponent.h>
 #include <CryEntitySystem/IEntitySystem.h>
 #include <CrySystem/ConsoleRegistration.h>
 #include <CrySystem/ITimer.h>
@@ -75,7 +83,7 @@ namespace CEVPlayer
 	{
 		//! CryVS type of the Video inputs (P1b): a file picker limited to .webm / .cevvideo that starts in Videos (the
 		//! same decorator as the component property); a plain string everywhere else. Registered by RegisterAll. Material
-		//! inputs use the engine's CryVS::SMaterialFileName, which the engine declares but does not register.
+		//! inputs use the engine's CryVS::MaterialFileName, which CryVS registers itself (CFramework::RefreshEnv).
 		struct SVideoFileName
 		{
 			inline SVideoFileName() {}
@@ -94,6 +102,10 @@ namespace CEVPlayer
 		namespace
 		{
 			using Api::SValue;
+
+			//! GUID under which CryVS registers its MaterialFileName type (CryVS Framework.cpp, CFramework::RefreshEnv;
+			//! the constant itself is in CryVS's private TypeRegistry.h). Only looked up, never registered by us.
+			const ::CryGUID kEngineMaterialFileTypeGuid = "E0A5AA33-4EFA-45FC-9451-1860404B7E21"_cry_guid;
 
 			// ---------------------------------------------------------------------------------------- table access
 			bool ApiAvailable() { return mEnv != nullptr && mEnv->pApi != nullptr; }
@@ -522,7 +534,7 @@ namespace CEVPlayer
 						case EPort::Decode: self.BindInput(i, p.name, p.description, static_cast<Api::EDecodeMode>(static_cast<int>(p.defNum))); break;
 						case EPort::Entity: self.BindInput(i, p.name, p.description); break;
 						case EPort::Video: self.BindInput(i, p.name, p.description, SVideoFileName(p.defStr != nullptr ? p.defStr : "")); break;
-						case EPort::Material: self.BindInput(i, p.name, p.description, CryVS::SMaterialFileName(p.defStr != nullptr ? p.defStr : "")); break;
+						case EPort::Material: self.BindInput(i, p.name, p.description, CryVS::MaterialFileName(p.defStr != nullptr ? p.defStr : "")); break;
 						default: self.BindInput(i, p.name, p.description, p.defStr != nullptr ? p.defStr : ""); break;
 						}
 					}
@@ -549,7 +561,7 @@ namespace CEVPlayer
 						case EPort::Decode: { Api::EDecodeMode v = Api::EDecodeMode::Auto; LoadParam(inputsArchive, i, v); in[i] = I(static_cast<int>(v)); break; }
 						case EPort::Entity: { CryVS::ExplicitEntityId v; LoadParam(inputsArchive, i, v); in[i] = I(static_cast<int>(v.GetValue())); break; }
 						case EPort::Video: { SVideoFileName v; LoadParam(inputsArchive, i, v); in[i] = S(v.value.c_str()); break; }
-						case EPort::Material: { CryVS::SMaterialFileName v; LoadParam(inputsArchive, i, v); in[i] = S(v.value.c_str()); break; }
+						case EPort::Material: { CryVS::MaterialFileName v; LoadParam(inputsArchive, i, v); in[i] = S(v.value.c_str()); break; }
 						default: { const char* v = ""; LoadParam(inputsArchive, i, v); in[i] = S(v); break; }
 						}
 					}
@@ -584,7 +596,7 @@ namespace CEVPlayer
 					case EPort::Decode: AddParam<Api::EDecodeMode>(flags); break;
 					case EPort::Entity: AddParam<CryVS::ExplicitEntityId>(flags); break;
 					case EPort::Video: AddParam<SVideoFileName>(flags); break;
-					case EPort::Material: AddParam<CryVS::SMaterialFileName>(flags); break;
+					case EPort::Material: AddParam<CryVS::MaterialFileName>(flags); break;
 					default: AddParam<const char*>(flags); break;
 					}
 				}
@@ -629,28 +641,48 @@ namespace CEVPlayer
 			std::vector<CVideoComponent*> s_watchers; // components in WatchSurfaceID mode (polled from Tick)
 
 			// ---------------------------------------------------------------------------------------- component
-			class CVideoComponent final : public CryVS::IComponent, public Api::IEventSink
+			class CVideoComponent final : public IEntityComponent, public Api::IEventSink
 			{
 			public:
-				// CryVS::IComponent
-				virtual bool Init(const CryVS::SComponentParams& params) override
+				// IEntityComponent (CryVS: PreInit, AddComponent, SetCryVSProperties, Initialize)
+				virtual void SetCryVSProperties(const CryVS::IProperties& properties) override
 				{
-					m_pObject = &params.object;
-					m_entityId = params.object.GetEntityId().GetValue();
-					if (const SProperties* pProps = params.properties.ToPtr<SProperties>())
+					if (const SProperties* pProps = properties.ToPtr<SProperties>())
 						m_props = *pProps;
-					return true;
 				}
 
-				virtual void Run(CryVS::ESimulationMode simulationMode) override
+				virtual void Serialize(Serialization::IArchive& archive) override
 				{
-					if (simulationMode == CryVS::ESimulationMode::Game)
-						Start();
+					archive(m_props, "properties", "Properties");
 				}
 
-				virtual void Shutdown() override { Destroy(); m_pObject = nullptr; }
-				virtual CryVS::INetworkSpawnParamsPtr GetNetworkSpawnParams() const override { return CryVS::INetworkSpawnParamsPtr(); }
-				// ~CryVS::IComponent
+				virtual Cry::Entity::EventFlags GetEventMask() const override
+				{
+					return EEntityEvent::GameplayStarted | EEntityEvent::Reset;
+				}
+
+				virtual void ProcessEvent(const SEntityEvent& event) override
+				{
+					switch (event.event)
+					{
+					case EEntityEvent::GameplayStarted:
+						// launcher: the level starts; editor: game mode starts (the editor also sends it for AI / physics
+						// simulation, which is not a game start)
+						if (gEnv != nullptr && gEnv->IsEditor() && !gEnv->IsEditorGameMode())
+							break;
+						Start();
+						break;
+					case EEntityEvent::Reset:
+						if (event.nParam[0] == 0) // the editor leaves game mode
+							Destroy();
+						break;
+					default:
+						break;
+					}
+				}
+
+				virtual void OnShutDown() override { Destroy(); }
+				// ~IEntityComponent
 
 				~CVideoComponent() { Destroy(); }
 
@@ -671,7 +703,8 @@ namespace CEVPlayer
 				// Api::IEventSink
 				virtual void OnApiEvent(int handle, uint32_t event, const SValue* args, uint32_t argCount) override
 				{
-					if (handle != m_handle || m_pObject == nullptr || event >= Api::eEvent_Count)
+					CryVS::IObject* const pObject = CryVSObject();
+					if (handle != m_handle || pObject == nullptr || event >= Api::eEvent_Count)
 						return;
 					if (IsWatching())
 					{
@@ -682,14 +715,14 @@ namespace CEVPlayer
 					CryVS::CInPlaceStack stack;
 					for (uint32_t i = 0; i < e.paramCount && i < argCount; ++i)
 						PushValue(stack, e.params[i].type, args[i]);
-					m_pObject->ProcessSignal(e.guid, stack);
+					pObject->ProcessSignal(e.guid, stack);
 				}
 
 				//! WatchSurfaceID mode, once per frame: attach when the surface appears, Closed when it went away, Resized
 				//! when its texture changed.
 				void Poll()
 				{
-					if (!IsWatching() || m_pObject == nullptr || !ApiAvailable())
+					if (!IsWatching() || CryVSObject() == nullptr || !ApiAvailable())
 						return;
 					if (m_handle != 0 && !HandleAlive(m_handle))
 					{
@@ -717,10 +750,17 @@ namespace CEVPlayer
 						SendResized();
 				}
 
-				void Detach() { Destroy(); m_pObject = nullptr; } // plug-in shutdown
+				void Detach() { Destroy(); } // plug-in shutdown
 
 			private:
 				bool IsWatching() const { return !m_props.watchSurfaceId.empty(); }
+
+				//! The CryVS object of the host entity; may be null (checked before every signal).
+				CryVS::IObject* CryVSObject() const
+				{
+					IEntity* const pEntity = GetEntity();
+					return pEntity != nullptr ? pEntity->GetCryVSObject() : nullptr;
+				}
 
 				static void PushValue(CryVS::CInPlaceStack& stack, Api::EType type, const SValue& v)
 				{
@@ -735,8 +775,11 @@ namespace CEVPlayer
 
 				void SendSignal(const ::CryGUID& guid)
 				{
+					CryVS::IObject* const pObject = CryVSObject();
+					if (pObject == nullptr)
+						return;
 					CryVS::CInPlaceStack stack;
-					m_pObject->ProcessSignal(guid, stack);
+					pObject->ProcessSignal(guid, stack);
 				}
 
 				void SendResized()
@@ -746,7 +789,8 @@ namespace CEVPlayer
 					stack.Push(CryVS::CVariant(static_cast<int32>(Q("TextureId", m_handle).i)));
 					stack.Push(CryVS::CVariant(static_cast<int32>(Q("Width", m_handle).i)));
 					stack.Push(CryVS::CVariant(static_cast<int32>(Q("Height", m_handle).i)));
-					m_pObject->ProcessSignal(Api::kCryVSResizedSignalGuid, stack);
+					if (CryVS::IObject* const pObject = CryVSObject())
+						pObject->ProcessSignal(Api::kCryVSResizedSignalGuid, stack);
 				}
 
 				void OnWatchedEvent(uint32_t event, const SValue* args, uint32_t argCount)
@@ -766,13 +810,14 @@ namespace CEVPlayer
 					{
 						CryVS::CInPlaceStack stack;
 						PushValue(stack, Api::EType::String, argCount > 0 ? args[0] : S(""));
-						m_pObject->ProcessSignal(Api::Events()[Api::eEvent_NewFrame].guid, stack);
+						if (CryVS::IObject* const pObject = CryVSObject())
+							pObject->ProcessSignal(Api::Events()[Api::eEvent_NewFrame].guid, stack);
 					}
 				}
 
 				IMaterial* EntityMaterial() const
 				{
-					IEntity* const pEntity = gEnv->pEntitySystem != nullptr ? gEnv->pEntitySystem->GetEntity(m_entityId) : nullptr;
+					IEntity* const pEntity = gEnv->pEntitySystem != nullptr && GetEntity() != nullptr ? gEnv->pEntitySystem->GetEntity(GetEntityId()) : nullptr;
 					return pEntity != nullptr ? pEntity->GetMaterial() : nullptr;
 				}
 
@@ -831,8 +876,6 @@ namespace CEVPlayer
 					m_ready = false;
 				}
 
-				CryVS::IObject* m_pObject = nullptr;
-				EntityId m_entityId = 0;
 				SProperties m_props;
 				int m_handle = 0;
 				int m_generation = 0;
@@ -872,7 +915,7 @@ namespace CEVPlayer
 							if (p.kind == Api::EParamKind::VideoPath)
 								self.BindInput(idx, p.name, p.description, SVideoFileName(p.defStr != nullptr ? p.defStr : ""));
 							else if (p.kind == Api::EParamKind::MaterialName)
-								self.BindInput(idx, p.name, p.description, CryVS::SMaterialFileName(p.defStr != nullptr ? p.defStr : ""));
+								self.BindInput(idx, p.name, p.description, CryVS::MaterialFileName(p.defStr != nullptr ? p.defStr : ""));
 							else
 								self.BindInput(idx, p.name, p.description, p.defStr != nullptr ? p.defStr : "");
 							break;
@@ -880,7 +923,7 @@ namespace CEVPlayer
 					}
 				}
 
-				virtual void Call(CryVS::IComponent& component, const CryVS::TVariantConstArray& inputs, const CryVS::TVariantArray& outputs) const override
+				virtual void Call(IEntityComponent& component, const CryVS::TVariantConstArray& inputs, const CryVS::TVariantArray& outputs) const override
 				{
 					CryVS::CVariantArrayInputArchive inputsArchive(inputs);
 					CryVS::CVariantArrayOutputArchive outputsArchive(outputs);
@@ -896,7 +939,7 @@ namespace CEVPlayer
 						case Api::EType::Float: { float v = 0.f; LoadParam(inputsArchive, base + i, v); in[i] = SValue::FromFloat(v); break; }
 						default:
 							if (m_entry.params[i].kind == Api::EParamKind::VideoPath) { SVideoFileName v; LoadParam(inputsArchive, base + i, v); in[i] = SValue::FromString(v.value.c_str()); }
-							else if (m_entry.params[i].kind == Api::EParamKind::MaterialName) { CryVS::SMaterialFileName v; LoadParam(inputsArchive, base + i, v); in[i] = SValue::FromString(v.value.c_str()); }
+							else if (m_entry.params[i].kind == Api::EParamKind::MaterialName) { CryVS::MaterialFileName v; LoadParam(inputsArchive, base + i, v); in[i] = SValue::FromString(v.value.c_str()); }
 							else { const char* v = ""; LoadParam(inputsArchive, base + i, v); in[i] = SValue::FromString(v); }
 							break;
 						}
@@ -935,7 +978,7 @@ namespace CEVPlayer
 					if (p.type == Api::EType::String && p.kind == Api::EParamKind::VideoPath)
 						AddParam<SVideoFileName>(flags);
 					else if (p.type == Api::EType::String && p.kind == Api::EParamKind::MaterialName)
-						AddParam<CryVS::SMaterialFileName>(flags);
+						AddParam<CryVS::MaterialFileName>(flags);
 					else
 						AddParamOf(p.type, flags);
 				}
@@ -955,7 +998,8 @@ namespace CEVPlayer
 			// SetPauseDecodeWhenHidden and PauseDecodeWhenHidden: 36 -> 38; A1 replaced Language by AudioTrack and added
 			// AudioTrackCount, AudioTrackName and AudioTrackLanguage: 38 -> 41).
 			constexpr uint32 kMemberFunctionCount = 41;
-			// Types: Output, Fit, Decode and (P1b) the video and material file types of the path inputs: 3 -> 5.
+			// Types: Output, Fit, Decode and (P1b) the video and material file types of the path inputs: 3 -> 5. The
+			// material type is the engine's (M11): it only counts as present, RegisterAll never adds it.
 			constexpr uint32 kTypeCount = 5;
 			constexpr uint32 kElementCount = kTypeCount + Api::eCryVS_FunctionCount + 1 + kMemberFunctionCount + Api::eEvent_Count + 2; // types, globals, component, members, signals
 
@@ -1018,7 +1062,11 @@ namespace CEVPlayer
 				addType(Api::kDecodeModeTypeGuid, CryVS::MakeEnvTypeDescShared(Api::kDecodeModeTypeGuid, "VideoDecode", "Decoder choice: Auto, GPU or CPU", Api::EDecodeMode::Auto, CryVS::EEnvTypeFlags::None));
 				// path inputs (P1b): their value fields show a file / material picker
 				addType(Api::kCryVSVideoFileTypeGuid, CryVS::MakeEnvTypeDescShared(Api::kCryVSVideoFileTypeGuid, "VideoFileName", "Video file (.webm) or runtime descriptor (.cevvideo)", SVideoFileName(), CryVS::EEnvTypeFlags::None));
-				addType(Api::kCryVSMaterialFileTypeGuid, CryVS::MakeEnvTypeDescShared(Api::kCryVSMaterialFileTypeGuid, "MaterialFileName", "Material file name", CryVS::SMaterialFileName(), CryVS::EEnvTypeFlags::None));
+				// Material inputs use the engine's MaterialFileName, registered by CryVS itself: only checked
+				if (registry.GetTypeDesc(kEngineMaterialFileTypeGuid) != nullptr)
+					++types.present;
+				else
+					LogWarning("CryVS: the engine type MaterialFileName (%s) is not registered, the Material inputs have no type", kEngineMaterialFileTypeGuid.ToDebugString());
 
 				// global functions (three drawers)
 				for (const SGlobalFunction& desc : kGlobalFunctions)
@@ -1137,7 +1185,7 @@ namespace CEVPlayer
 					case EPort::Decode: return CryVS::GetTypeInfo<Api::EDecodeMode>().GetTypeId();
 					case EPort::Entity: return CryVS::GetTypeInfo<CryVS::ExplicitEntityId>().GetTypeId();
 					case EPort::Video: return CryVS::GetTypeInfo<SVideoFileName>().GetTypeId();
-					case EPort::Material: return CryVS::GetTypeInfo<CryVS::SMaterialFileName>().GetTypeId();
+					case EPort::Material: return CryVS::GetTypeInfo<CryVS::MaterialFileName>().GetTypeId();
 					default: return CryVS::GetTypeInfo<CryVS::CPoolString>().GetTypeId();
 					}
 				}
@@ -1158,7 +1206,7 @@ namespace CEVPlayer
 					if (p.type == Api::EType::String && p.kind == Api::EParamKind::VideoPath)
 						return CryVS::GetTypeInfo<SVideoFileName>().GetTypeId();
 					if (p.type == Api::EType::String && p.kind == Api::EParamKind::MaterialName)
-						return CryVS::GetTypeInfo<CryVS::SMaterialFileName>().GetTypeId();
+						return CryVS::GetTypeInfo<CryVS::MaterialFileName>().GetTypeId();
 					return TypeIdOf(p.type);
 				}
 
@@ -1273,7 +1321,7 @@ namespace CEVPlayer
 					// enumeration types
 					Check(registry.GetTypeDesc(Api::kOutputModeTypeGuid) != nullptr && registry.GetTypeDesc(Api::kFitTypeGuid) != nullptr
 						&& registry.GetTypeDesc(Api::kDecodeModeTypeGuid) != nullptr && registry.GetTypeDesc(Api::kCryVSVideoFileTypeGuid) != nullptr
-						&& registry.GetTypeDesc(Api::kCryVSMaterialFileTypeGuid) != nullptr, "types VideoOutput, VideoFit, VideoDecode, VideoFileName, MaterialFileName registered");
+						&& registry.GetTypeDesc(kEngineMaterialFileTypeGuid) != nullptr, "types VideoOutput, VideoFit, VideoDecode, VideoFileName and the engine's MaterialFileName registered");
 				}
 
 				void Start(const char* video)
