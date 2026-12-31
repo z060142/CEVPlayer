@@ -9,6 +9,10 @@ Video playback for CRYENGINE 5.7 games: full screen, on materials, and inside UI
 * Is driven by FlowGraph nodes, a Schematyc component, CryVS functions or C++.
 * Adds a Video asset type to Sandbox: import (other formats are converted with FFmpeg), preview and edit.
 
+Note: a video's sound can also be played through the engine audio system (the "cue route"). Sandbox registers that
+sound automatically for the SDL_mixer audio implementation only; with Wwise, FMOD or PortAudio you set up the audio
+triggers by hand, see [MANUAL.md](MANUAL.md).
+
 ## Requirements
 
 * Windows 10 / 11 x64 and Visual Studio 2022 with the C++ desktop workload (plus ATL and MFC for the Sandbox plug-in).

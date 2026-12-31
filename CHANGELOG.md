@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+Documentation only, no code change.
+
+* README notes that Sandbox registers a video's sound automatically for the SDL_mixer audio implementation only.
+
 ## 2.0.0 - 2026-11-27
 
 This version replaces the Libav based plug-in (CRYENGINE 5.3 - 5.6) with a rewrite for CRYENGINE
