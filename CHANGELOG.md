@@ -10,6 +10,8 @@
     there; not run yet.
   * The CryVS of Community Edition 1.0 is no longer supported (the plug-in builds there without the CryVS part).
 * README notes that Sandbox registers a video's sound automatically for the SDL_mixer audio implementation only.
+* When `Code/SDKs/CEVPlayer` is missing, CMake no longer stops the whole engine configure: both plug-ins are skipped
+  with a warning that says where to download the libraries (the `cevplayer-sdks` release of this repository).
 
 ## 2.0.0 - 2026-11-27
 
