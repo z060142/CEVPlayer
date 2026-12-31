@@ -8,6 +8,15 @@ if (NOT PLUGIN_CEVPLAYER)
 	return()
 endif()
 
+# The third-party libraries (libvpx, libwebm, libogg, libvorbis, libopus) are not part of every engine tree.
+# Without them the plug-in is skipped with a warning, so that the rest of the solution still configures.
+if(NOT EXISTS "${SDK_DIR}/CEVPlayer/libvpx/include")
+	message(WARNING "CEVPlayer: third-party libraries not found in ${SDK_DIR}/CEVPlayer, the plug-in is NOT built. "
+		"Download the cevplayer-sdks zip from https://github.com/z060142/CEVPlayer/releases and extract it into ${SDK_DIR} "
+		"(from the CEVPlayer repository: tools/sync_sources.sh <engine-root>).")
+	return()
+endif()
+
 start_sources()
 
 sources_platform(ALL)
